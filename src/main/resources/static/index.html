@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trang Chủ Lab 6 - FPT Polytechnic</title>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        :root {
+            --fpt-orange: #F26F21;
+            --fpt-orange-hover: #d15a15;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --border-radius: 8px;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: var(--border-radius);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 800px;
+        }
+        h1 { color: var(--fpt-orange); text-align: center; border-bottom: 2px solid #eee; padding-bottom: 10px;}
+        h3 { margin-bottom: 10px; color: #555; }
+
+        .section { margin-bottom: 25px; padding: 15px; border: 1px solid #ddd; border-radius: var(--border-radius); background: #fafafa;}
+
+        .form-group { margin-bottom: 15px; }
+        select, button { padding: 10px; font-size: 16px; border-radius: 4px; border: 1px solid #ccc; }
+        select { width: 300px; }
+
+        .btn {
+            background-color: var(--fpt-orange); color: white; border: none;
+            cursor: pointer; font-weight: bold; transition: 0.3s;
+        }
+        .btn:hover { background-color: var(--fpt-orange-hover); }
+        .btn-api { margin: 5px 5px 5px 0; }
+
+        .token-status { font-weight: bold; padding: 5px 10px; border-radius: 4px; }
+        .status-none { background-color: #ffebee; color: #c62828; }
+        .status-active { background-color: #e8f5e9; color: #2e7d32; }
+
+        #console-output {
+            background-color: #2b2b2b; color: #a9b7c6;
+            padding: 15px; border-radius: 5px; min-height: 200px;
+            max-height: 400px; overflow-y: auto; font-family: monospace; white-space: pre-wrap;
+        }
+        .log-time { color: #6a8759; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Bảng Điều Khiển Lab 6 (JWT)</h1>
+
+    <div class="section">
+        <h3>1. Đăng nhập (Lấy Token)</h3>
+        <div class="form-group">
+            <label for="userSelect">Chọn tài khoản test:</label>
+            <select id="userSelect">
+                <option value="user@gmail.com">USER (user@gmail.com - Pass: 123)</option>
+                <option value="admin@gmail.com">ADMIN (admin@gmail.com - Pass: 123)</option>
+                <option value="both@gmail.com">USER & ADMIN (both@gmail.com - Pass: 123)</option>
+            </select>
+            <button class="btn" onclick="login()">Đăng Nhập</button>
+            <button class="btn" style="background-color: #757575;" onclick="logout()">Xóa Token (Đăng xuất)</button>
+        </div>
+        <div>
+            Trạng thái JWT: <span id="tokenStatus" class="token-status status-none">Chưa có Token</span>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>2. Kiểm thử API Phân Quyền</h3>
+        <p><i>Hãy thử bấm các nút dưới đây khi chưa đăng nhập và sau khi đăng nhập bằng các tài khoản khác nhau để xem kết quả.</i></p>
+        <button class="btn btn-api" onclick="callApi('/poly/url0')">URL 0 (PermitAll)</button>
+        <button class="btn btn-api" onclick="callApi('/poly/url1')">URL 1 (Authenticated)</button>
+        <button class="btn btn-api" onclick="callApi('/poly/url2')">URL 2 (Chỉ Role USER)</button>
+        <button class="btn btn-api" onclick="callApi('/poly/url3')">URL 3 (Chỉ Role ADMIN)</button>
+        <button class="btn btn-api" onclick="callApi('/poly/url4')">URL 4 (USER hoặc ADMIN)</button>
+    </div>
+
+    <h3>🖥️ Console (Kết quả trả về)</h3>
+    <button onclick="document.getElementById('console-output').innerHTML=''" style="margin-bottom:10px; cursor:pointer;">Xóa lịch sử</button>
+    <div id="console-output">Dữ liệu trả về sẽ hiển thị ở đây...</div>
+</div>
+
+<script>
+    let currentToken = null;
+
+    // Hàm in log ra màn hình giả lập
+    function logToUI(action, data, isError = false) {
+        const output = document.getElementById("console-output");
+        const time = new Date().toLocaleTimeString();
+        const color = isError ? "#cc6666" : "#a9b7c6";
+        const logContent = `<span class="log-time">[${time}]</span> <span style="color:${color}; font-weight:bold;">${action}</span>\n${JSON.stringify(data, null, 2)}\n\n`;
+
+        // Chèn lên đầu
+        output.innerHTML = logContent + output.innerHTML;
+    }
+
+    // Cập nhật giao diện trạng thái token
+    function updateTokenUI() {
+        const statusEl = document.getElementById("tokenStatus");
+        if (currentToken) {
+            statusEl.textContent = "Đã lưu Token (Sẵn sàng gọi API)";
+            statusEl.className = "token-status status-active";
+        } else {
+            statusEl.textContent = "Chưa có Token (Cần đăng nhập)";
+            statusEl.className = "token-status status-none";
+        }
+    }
+
+    // Hàm Đăng nhập
+    function login() {
+        const username = document.getElementById("userSelect").value;
+        const data = { "username": username, "password": "123" };
+
+        axios.post('/poly/login', data)
+            .then(resp => {
+                currentToken = resp.data.token;
+                updateTokenUI();
+                logToUI(`✅ ĐĂNG NHẬP THÀNH CÔNG (${username})`, resp.data);
+            })
+            .catch(error => {
+                logToUI(`❌ LỖI ĐĂNG NHẬP`, error.response ? error.response.data : error.message, true);
+            });
+    }
+
+    // Hàm Đăng xuất
+    function logout() {
+        currentToken = null;
+        updateTokenUI();
+        logToUI("ĐÃ XÓA TOKEN", "Bạn hiện đang truy cập với tư cách khách.");
+    }
+
+    // Hàm gọi API dùng chung
+    function callApi(urlPath) {
+        // Nếu có token thì nhét vào Header Authorization
+        const config = currentToken ? { headers: { "Authorization": `Bearer ${currentToken}` } } : {};
+
+        axios.get(urlPath, config)
+            .then(resp => {
+                logToUI(`✅ TRUY CẬP THÀNH CÔNG: GET ${urlPath}`, resp.data);
+            })
+            .catch(error => {
+                let errorMsg = error.message;
+                if (error.response) {
+                    if (error.response.status === 401) errorMsg = "401 Unauthorized - Bạn chưa đăng nhập hoặc Token sai.";
+                    if (error.response.status === 403) errorMsg = "403 Forbidden - Bạn không có quyền truy cập URL này.";
+                }
+                logToUI(`⛔ BỊ CHẶN: GET ${urlPath}`, { "Lỗi": errorMsg }, true);
+            });
+    }
+</script>
+
+</body>
+</html>
